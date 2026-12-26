@@ -7,11 +7,12 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const MOVIES = require('./movies');
+const photos = require('./photos');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_PLAYERS = 8;
 const REVEAL_MS = 8000;
-const SCORING = { max: 1000, min: 300, hintCost: 0.2, maxHints: 2 };
+const SCORING = { max: 1000, min: 300, hintCost: 0.2 };
 const MODES = ['emoji', 'plot', 'jumble', 'vowels'];
 const ROUND_OPTIONS = [5, 8, 10, 15];
 const SECOND_OPTIONS = [20, 30, 45, 60];
@@ -94,7 +95,25 @@ function makeHints(m, mode) {
   const shape = mode === 'emoji' || mode === 'plot'
     ? ` · Starts with “${m.title[0].toUpperCase()}”, ${words} word${words > 1 ? 's' : ''}`
     : '';
-  return [`Released in ${m.year} · Directed by ${m.director}`, `Starring ${m.hero}${shape}`];
+  const made = `Released in ${m.year} · Directed by ${m.director}`;
+  const cast = `Starring ${m.hero}${shape}`;
+  const pics = photos.forMovie(m).map((file, i) => ({
+    file,
+    // First photo is a zoomed-in strip from a random spot; the second is a full frame.
+    crop: i === 0 ? { x: crypto.randomInt(20, 81), y: crypto.randomInt(20, 71) } : null,
+  }));
+  if (pics.length === 2) return [...pics, { text: `${made} · ${cast}` }];
+  return [...pics, { text: made }, { text: cast }];
+}
+
+// What a player may see of a hint: never the photo's source address, which would give the movie away.
+function hintView(room, h, i) {
+  return h.file ? { photo: `r=${room.round}&n=${i}`, crop: h.crop } : { text: h.text };
+}
+
+// Telugu films are often listed with a subtitle, e.g. "Baahubali: The Beginning".
+function sameTitle(listed, movie) {
+  return check(listed, movie) === 'yes' || check(String(listed).split(/[:\-–(]/)[0], movie) === 'yes';
 }
 
 // ---------- rooms ----------
@@ -137,8 +156,8 @@ function view(room, me) {
     players: [...room.players.values()].map(p => ({
       pub: p.pub, name: p.name, score: p.score, online: p.conns.size > 0, solved: p.solved, points: p.points,
     })),
-    q: showQ ? { mode: q.mode, clue: q.clue, endsAt: q.endsAt, duration: q.duration } : null,
-    hints: showQ ? q.hints.slice(0, me.hints) : [],
+    q: showQ ? { mode: q.mode, clue: q.clue, endsAt: q.endsAt, duration: q.duration, hintCount: q.hints.length } : null,
+    hints: showQ ? q.hints.slice(0, me.hints).map((h, i) => hintView(room, h, i)) : [],
     answer: room.phase === 'reveal' && q
       ? { title: q.movie.title, year: q.movie.year, hero: q.movie.hero, director: q.movie.director }
       : null,
@@ -191,6 +210,7 @@ function nextRound(room) {
   room.phase = 'question';
   room.nextAt = null;
   room.q = { movie, mode, clue: makeClue(movie, mode), hints: makeHints(movie, mode), duration, endsAt: Date.now() + duration };
+  for (const h of room.q.hints) if (h.file) photos.fetchPhoto(h.file).catch(() => {}); // warm up so hints open instantly
   for (const p of room.players.values()) { p.solved = false; p.points = 0; p.hints = 0; }
   room.timer = setTimeout(() => endRound(room), duration);
   broadcast(room);
@@ -284,6 +304,8 @@ function act(body) {
   if (!p) throw new Oops('You are not in this room any more.');
   const isHost = room.hostId === p.id;
 
+  if (action === 'ping') return {};
+
   if (action === 'leave') { removePlayer(room, p); return {}; }
 
   if (action === 'settings') {
@@ -314,7 +336,7 @@ function act(body) {
 
   if (action === 'hint') {
     if (room.phase !== 'question' || p.solved) throw new Oops('No hint available right now.');
-    if (p.hints >= SCORING.maxHints) throw new Oops('No more hints for this round.');
+    if (p.hints >= room.q.hints.length) throw new Oops('No more hints for this round.');
     p.hints++;
     push(room, p);
     return {};
@@ -374,6 +396,19 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/photo') {
+    const room = rooms.get(String(url.searchParams.get('room') || '').toUpperCase());
+    const p = room && room.players.get(String(url.searchParams.get('id') || ''));
+    const n = Number(url.searchParams.get('n'));
+    const hint = p && room.q && Number(url.searchParams.get('r')) === room.round && n < p.hints ? room.q.hints[n] : null;
+    if (!hint || !hint.file) { res.writeHead(404); return res.end(); }
+    photos.fetchPhoto(hint.file).then(buf => {
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
+      res.end(buf);
+    }, () => { res.writeHead(502); res.end(); });
+    return;
+  }
+
   if (req.method === 'POST' && url.pathname === '/api') {
     let raw = '';
     req.on('data', chunk => { raw += chunk; if (raw.length > 4096) req.destroy(); });
@@ -403,4 +438,5 @@ server.listen(PORT, () => {
     }
   }
   console.log('');
+  photos.load(MOVIES, sameTitle);
 });

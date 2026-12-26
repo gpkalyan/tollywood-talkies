@@ -86,8 +86,14 @@
     font-family: ui-monospace, Menlo, Consolas, monospace;
   }
   .tile.gap { background: transparent; border: 2px dashed var(--gold); color: transparent; }
-  .hints { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+  .hints { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
   .hints li { background: var(--panel2); border-left: 3px solid var(--gold); padding: 8px 12px; border-radius: 6px; font-size: 15px; }
+  .hints li.pic { padding: 0; border: 0; background: none; }
+  .frame { overflow: hidden; border-radius: 10px; background: #1b0c13; aspect-ratio: 16 / 9; max-width: 460px; margin: 0 auto; }
+  .frame.strip { aspect-ratio: 10 / 3; }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .frame.strip img { transform: scale(1.7); filter: saturate(.75); }
+  footer { max-width: 1000px; margin: 0 auto; padding: 0 16px 24px; font-size: 12px; color: var(--dim); text-align: center; }
   #fb { min-height: 24px; margin-top: 10px; font-weight: 600; }
   #fb.bad { color: var(--bad); } #fb.close { color: var(--gold); } #fb.good { color: var(--good); }
   .shake { animation: shake .3s; }
@@ -143,7 +149,7 @@
         <li>Up to 8 players per room. One person creates it and shares the code.</li>
         <li>Each round shows a clue: emojis, a plot line, jumbled letters or missing vowels.</li>
         <li>A correct answer is worth 1000 points at the start, dropping to 300 as the timer runs out.</li>
-        <li>Two hints per round. Each one cuts your score for that round by 20%.</li>
+        <li>Up to three hints per round: a close-up photo, a wider photo, then the cast. Each one cuts your score for that round by 20%.</li>
       </ul>
     </div>
   </section>
@@ -195,7 +201,6 @@
         <div class="meter"><span id="secs"></span><span id="worth"></span></div>
 
         <div id="clue" class="clue"></div>
-        <ul class="hints" id="hints"></ul>
 
         <div id="play">
           <form id="guessform" class="row">
@@ -214,6 +219,7 @@
           <div class="y" id="a-you"></div>
           <div class="muted" id="a-next" style="margin-top:10px"></div>
         </div>
+        <ul class="hints" id="hints"></ul>
       </div>
       <div class="panel">
         <h2>Scoreboard</h2>
@@ -233,6 +239,7 @@
     </div>
   </section>
 </main>
+<footer>Photos from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -244,6 +251,7 @@ let es = null;
 let offset = 0;               // server clock minus this device's clock
 let shownRound = -1;
 let shownClue = '';
+let shownHints = '';
 try { sess = JSON.parse(sessionStorage.getItem('tw-session') || 'null'); } catch {}
 
 async function api(action, data = {}) {
@@ -252,7 +260,7 @@ async function api(action, data = {}) {
     body: JSON.stringify({ action, room: sess && sess.room, id: sess && sess.id, ...data }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+  if (!res.ok) throw Object.assign(new Error(body.error || 'Something went wrong. Try again.'), { gone: res.status === 400 });
   return body;
 }
 
@@ -279,8 +287,18 @@ function connect() {
     offset = S.now - Date.now();
     render();
   };
-  // readyState CLOSED means the server refused us (room gone); CONNECTING means it is retrying by itself.
-  es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) goHome('That room has ended. Start a new one.'); };
+  // CONNECTING means the browser is retrying by itself. CLOSED can be a page refresh, a server hiccup or a
+  // dead room, so wait a moment (a refresh never gets that far) and ask the server which it is.
+  es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) setTimeout(recheck, 1000); };
+}
+
+async function recheck() {
+  if (!sess || !es || es.readyState !== EventSource.CLOSED) return;
+  try { await api('ping'); connect(); }
+  catch (e) {
+    if (e.gone) goHome('That room has ended. Start a new one.');
+    else setTimeout(recheck, 2000);
+  }
 }
 
 async function enter(action) {
@@ -331,6 +349,26 @@ function renderClue() {
     tiles.append(word);
   }
   box.append(tiles);
+}
+
+function renderHints() {
+  // Only rebuild when hints change, so photos do not flicker each time another player scores.
+  const key = S.code + S.round + JSON.stringify(S.hints);
+  if (key === shownHints) return;
+  shownHints = key;
+  $('hints').replaceChildren(...S.hints.map(h => {
+    if (h.text) return el('li', '', '💡 ' + h.text);
+    const li = el('li', 'pic');
+    const frame = el('div', h.crop ? 'frame strip' : 'frame');
+    const img = el('img');
+    img.alt = 'Photo hint from the movie';
+    if (h.crop) img.style.objectPosition = img.style.transformOrigin = `${h.crop.x}% ${h.crop.y}%`;
+    img.onerror = () => frame.replaceWith(el('div', 'muted', 'This photo could not be loaded.'));
+    img.src = `/photo?room=${encodeURIComponent(sess.room)}&id=${encodeURIComponent(sess.id)}&${h.photo}`;
+    frame.append(img);
+    li.append(frame);
+    return li;
+  }));
 }
 
 function render() {
@@ -386,12 +424,12 @@ function render() {
   $('roundlbl').textContent = `Round ${S.round} of ${S.total}`;
   $('modelbl').textContent = MODE_LABEL[S.q.mode] || '';
   renderClue();
-  $('hints').replaceChildren(...S.hints.map(h => el('li', '', '💡 ' + h)));
+  renderHints();
 
   $('play').hidden = !asking || me.solved;
   $('solved').hidden = !asking || !me.solved;
   if (me.solved) $('solved').textContent = `Correct! +${me.points} points. Waiting for the others…`;
-  const left = S.scoring.maxHints - S.hints.length;
+  const left = S.q.hintCount - S.hints.length;
   $('hintbtn').disabled = left <= 0;
   $('hintbtn').textContent = left <= 0 ? 'No hints left' : `Hint (−${Math.round(S.scoring.hintCost * 100)}%)`;
 

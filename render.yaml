@@ -6,3 +6,6 @@ services:
     buildCommand: "true"
     startCommand: node server.js
     healthCheckPath: /
+    envVars:
+      - key: TMDB_API_KEY
+        sync: false
