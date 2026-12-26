@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tollywood Talkies — guess the movie</title>
+<style>
+  :root {
+    --bg: #170a10; --panel: #26111a; --panel2: #331723; --line: #4a2434;
+    --gold: #f6b93b; --cream: #fbeedd; --dim: #c9a9a0; --good: #4fe0a0; --bad: #ff6b6b;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 50% -200px, #4a1528 0%, var(--bg) 60%) fixed, var(--bg);
+    color: var(--cream); min-height: 100vh;
+    font: 16px/1.45 ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  [hidden] { display: none !important; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; max-width: 1000px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: .5px; text-transform: uppercase; font-weight: 800; }
+  h1 span { color: var(--gold); }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  main { max-width: 1000px; margin: 0 auto; padding: 0 16px 48px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .marquee { border: 2px dotted var(--gold); border-radius: var(--radius); padding: 22px 20px; background: var(--panel); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1 1 0; min-width: 0; }
+  label { display: block; font-size: 13px; color: var(--dim); margin: 0 0 6px; }
+  input, select, button { font: inherit; border-radius: 10px; }
+  input, select {
+    width: 100%; padding: 12px 14px; background: #1b0c13; color: var(--cream); border: 1px solid var(--line);
+  }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  select:disabled { opacity: .7; }
+  button {
+    padding: 12px 18px; border: 0; cursor: pointer; font-weight: 700;
+    background: var(--gold); color: #2a1400; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--cream); border: 1px solid var(--line); font-weight: 600; }
+  button.small { padding: 7px 12px; font-size: 14px; }
+  .err { color: var(--bad); min-height: 22px; margin-top: 10px; font-size: 14px; }
+  .muted { color: var(--dim); font-size: 14px; }
+
+  /* home */
+  #home { max-width: 520px; margin: 24px auto 0; }
+  #home .lead { font-size: 17px; margin: 0 0 18px; color: var(--dim); }
+  .or { text-align: center; color: var(--dim); margin: 16px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 2px; }
+  #code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; text-align: center; max-width: 150px; }
+  .rules { margin: 22px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .rules li { padding-left: 26px; position: relative; color: var(--dim); font-size: 14px; }
+  .rules li::before { content: "★"; color: var(--gold); position: absolute; left: 4px; }
+
+  /* lobby */
+  .cols { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
+  .bigcode { font-size: 54px; font-weight: 900; letter-spacing: 12px; color: var(--gold); line-height: 1; margin: 6px 0 14px; }
+  .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .people li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel2); border-radius: 10px; }
+  .people .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .people .off { opacity: .45; }
+  .tag { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); border: 1px solid var(--gold); border-radius: 99px; padding: 1px 7px; }
+  .rank { width: 22px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .pts { font-variant-numeric: tabular-nums; font-weight: 800; }
+  .plus { color: var(--good); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .settings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+
+  /* game */
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .mode { color: var(--gold); font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; }
+  .bar { height: 10px; background: #1b0c13; border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--gold); border-radius: 99px; transition: width .1s linear; }
+  .bar i.low { background: var(--bad); }
+  .meter { display: flex; justify-content: space-between; margin: 8px 0 0; font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .meter b { color: var(--cream); }
+  .clue { min-height: 150px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 22px 6px; }
+  .clue.emoji { font-size: clamp(44px, 11vw, 76px); letter-spacing: 6px; line-height: 1.2; }
+  .clue.plot { font-size: clamp(18px, 3.4vw, 23px); line-height: 1.5; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 10px 22px; justify-content: center; }
+  .word { display: flex; gap: 5px; flex-wrap: nowrap; }
+  .tile {
+    width: clamp(24px, 6.2vw, 40px); height: clamp(32px, 8vw, 50px); display: grid; place-items: center;
+    background: var(--cream); color: #2a1400; border-radius: 7px; font-weight: 900; font-size: clamp(16px, 4.4vw, 26px);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .tile.gap { background: transparent; border: 2px dashed var(--gold); color: transparent; }
+  .hints { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+  .hints li { background: var(--panel2); border-left: 3px solid var(--gold); padding: 8px 12px; border-radius: 6px; font-size: 15px; }
+  #fb { min-height: 24px; margin-top: 10px; font-weight: 600; }
+  #fb.bad { color: var(--bad); } #fb.close { color: var(--gold); } #fb.good { color: var(--good); }
+  .shake { animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  .solved { background: rgba(79, 224, 160, .12); border: 1px solid var(--good); color: var(--good); border-radius: 10px; padding: 14px; font-weight: 700; text-align: center; }
+  .answer { text-align: center; padding: 8px 0 4px; }
+  .answer .t { font-size: clamp(28px, 6vw, 42px); font-weight: 900; color: var(--gold); line-height: 1.15; }
+  .answer .m { color: var(--dim); margin-top: 8px; }
+  .answer .y { margin-top: 14px; font-weight: 700; }
+
+  /* final */
+  #final { max-width: 560px; margin: 0 auto; text-align: center; }
+  .winner { font-size: clamp(26px, 6vw, 38px); font-weight: 900; color: var(--gold); margin: 6px 0 18px; }
+  #final .people { text-align: left; margin-bottom: 18px; }
+  #final .people li:first-child { border: 1px solid var(--gold); }
+
+  @media (max-width: 760px) {
+    .cols { grid-template-columns: 1fr; }
+    .settings { grid-template-columns: 1fr; }
+    .bigcode { font-size: 44px; }
+    #guess { flex: 1 1 100%; }
+    #guessform button { flex: 1 1 0; }
+    h1 { font-size: 18px; white-space: nowrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .shake { animation: none; } .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tollywood <span>Talkies</span></h1>
+  <div class="row">
+    <span id="roomtag" class="muted" hidden></span>
+    <button id="leave" class="ghost small" hidden>Leave</button>
+  </div>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section id="home">
+    <div class="marquee">
+      <p class="lead">Guess the Telugu movie before your friends do. Faster answers score more.</p>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="16" autocomplete="off" placeholder="e.g. Pavan">
+      <div style="height:16px"></div>
+      <button id="create" style="width:100%">Create a new room</button>
+      <div class="or">or join one</div>
+      <form id="joinform" class="row">
+        <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" aria-label="Room code">
+        <button class="ghost grow" type="submit">Join room</button>
+      </form>
+      <div id="homeerr" class="err" role="alert"></div>
+      <ul class="rules">
+        <li>Up to 8 players per room. One person creates it and shares the code.</li>
+        <li>Each round shows a clue: emojis, a plot line, jumbled letters or missing vowels.</li>
+        <li>A correct answer is worth 1000 points at the start, dropping to 300 as the timer runs out.</li>
+        <li>Two hints per round. Each one cuts your score for that round by 20%.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" hidden>
+    <div class="cols">
+      <div class="marquee">
+        <div class="muted">Room code — share it with your friends</div>
+        <div class="bigcode" id="bigcode"></div>
+        <div class="row">
+          <button id="copy" class="ghost small">Copy invite link</button>
+          <span id="link" class="muted"></span>
+        </div>
+        <div class="settings">
+          <div><label for="s-rounds">Rounds</label>
+            <select id="s-rounds"><option>5</option><option>8</option><option>10</option><option>15</option></select></div>
+          <div><label for="s-seconds">Seconds per round</label>
+            <select id="s-seconds"><option>20</option><option>30</option><option>45</option><option>60</option></select></div>
+          <div><label for="s-mode">Clue type</label>
+            <select id="s-mode">
+              <option value="mixed">Mixed (all types)</option>
+              <option value="emoji">Emojis only</option>
+              <option value="plot">Plot lines only</option>
+              <option value="jumble">Jumbled letters only</option>
+              <option value="vowels">Missing vowels only</option>
+            </select></div>
+        </div>
+        <button id="start" style="width:100%">Start game</button>
+        <p id="waitmsg" class="muted" style="margin:12px 0 0"></p>
+        <div id="lobbyerr" class="err" role="alert"></div>
+      </div>
+      <div class="panel">
+        <h2 id="count">Players</h2>
+        <ul class="people" id="lobbylist"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME (question + reveal) -->
+  <section id="game" hidden>
+    <div class="cols">
+      <div class="panel">
+        <div class="top">
+          <strong id="roundlbl"></strong>
+          <span class="mode" id="modelbl"></span>
+        </div>
+        <div class="bar"><i id="barfill"></i></div>
+        <div class="meter"><span id="secs"></span><span id="worth"></span></div>
+
+        <div id="clue" class="clue"></div>
+        <ul class="hints" id="hints"></ul>
+
+        <div id="play">
+          <form id="guessform" class="row">
+            <input id="guess" class="grow" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Type the movie name" aria-label="Your guess">
+            <button type="submit">Submit</button>
+            <button type="button" id="hintbtn" class="ghost">Hint (−20%)</button>
+          </form>
+          <div id="fb" role="status"></div>
+        </div>
+        <div id="solved" class="solved" hidden></div>
+
+        <div id="answer" class="answer" hidden>
+          <div class="muted">The movie was</div>
+          <div class="t" id="a-title"></div>
+          <div class="m" id="a-meta"></div>
+          <div class="y" id="a-you"></div>
+          <div class="muted" id="a-next" style="margin-top:10px"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Scoreboard</h2>
+        <ul class="people" id="board"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINAL -->
+  <section id="final" hidden>
+    <div class="marquee">
+      <div class="muted">Winner</div>
+      <div class="winner" id="winner"></div>
+      <ul class="people" id="finallist"></ul>
+      <button id="again" style="width:100%">Play again</button>
+      <p id="finalwait" class="muted"></p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const MODE_LABEL = { emoji: 'Emoji clue', plot: 'Plot clue', jumble: 'Jumbled letters', vowels: 'Missing vowels' };
+
+let S = null;                 // latest state from the server
+let sess = null;              // { room, id }
+let es = null;
+let offset = 0;               // server clock minus this device's clock
+let shownRound = -1;
+let shownClue = '';
+try { sess = JSON.parse(sessionStorage.getItem('tw-session') || 'null'); } catch {}
+
+async function api(action, data = {}) {
+  const res = await fetch('/api', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, room: sess && sess.room, id: sess && sess.id, ...data }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+  return body;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function goHome(msg) {
+  if (es) { es.close(); es = null; }
+  S = null; sess = null; shownRound = -1; shownClue = '';
+  sessionStorage.removeItem('tw-session');
+  $('homeerr').textContent = msg || '';
+  render();
+}
+
+function connect() {
+  if (es) es.close();
+  es = new EventSource(`/events?room=${encodeURIComponent(sess.room)}&id=${encodeURIComponent(sess.id)}`);
+  es.onmessage = ev => {
+    S = JSON.parse(ev.data);
+    offset = S.now - Date.now();
+    render();
+  };
+  // readyState CLOSED means the server refused us (room gone); CONNECTING means it is retrying by itself.
+  es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) goHome('That room has ended. Start a new one.'); };
+}
+
+async function enter(action) {
+  const name = $('name').value.trim();
+  $('homeerr').textContent = '';
+  if (!name) { $('homeerr').textContent = 'Enter your name first.'; $('name').focus(); return; }
+  const code = $('code').value.trim().toUpperCase();
+  if (action === 'join' && code.length !== 4) { $('homeerr').textContent = 'Enter the 4-letter room code.'; $('code').focus(); return; }
+  try {
+    localStorage.setItem('tw-name', name);
+    const r = await api(action, { name, room: code });
+    sess = { room: r.room, id: r.id };
+    sessionStorage.setItem('tw-session', JSON.stringify(sess));
+    history.replaceState(null, '', '/?room=' + r.room);
+    connect();
+  } catch (e) { $('homeerr').textContent = e.message; }
+}
+
+function show(id) {
+  for (const s of ['home', 'lobby', 'game', 'final']) $(s).hidden = s !== id;
+}
+
+function playerRow(p, i, opts = {}) {
+  const li = el('li', p.online ? '' : 'off');
+  if (opts.rank) li.append(el('span', 'rank', String(i + 1)));
+  li.append(el('span', 'nm', p.name));
+  if (p.pub === S.you) li.append(el('span', 'tag', 'You'));
+  if (opts.host && p.pub === S.host) li.append(el('span', 'tag', 'Host'));
+  if (!p.online) li.append(el('span', 'muted', 'away'));
+  if (opts.round && p.solved) li.append(el('span', 'plus', '✓ +' + p.points));
+  if (opts.score) li.append(el('span', 'pts', String(p.score)));
+  return li;
+}
+
+function renderClue() {
+  const key = S.round + '|' + S.q.clue;
+  if (key === shownClue) return;
+  shownClue = key;
+  const box = $('clue');
+  box.className = 'clue ' + S.q.mode;
+  box.replaceChildren();
+  if (S.q.mode === 'emoji' || S.q.mode === 'plot') { box.textContent = S.q.clue; return; }
+  const tiles = el('div', 'tiles');
+  tiles.setAttribute('aria-label', S.q.clue.split('').join(' ').replace(/_/g, 'blank'));
+  for (const w of S.q.clue.split(' ')) {
+    const word = el('div', 'word');
+    for (const ch of w) word.append(el('span', ch === '_' ? 'tile gap' : 'tile', ch));
+    tiles.append(word);
+  }
+  box.append(tiles);
+}
+
+function render() {
+  const inRoom = !!S;
+  $('leave').hidden = !inRoom;
+  $('roomtag').hidden = !inRoom;
+  if (!inRoom) return show('home');
+
+  const me = S.players.find(p => p.pub === S.you) || {};
+  const isHost = S.host === S.you;
+  const hostName = (S.players.find(p => p.pub === S.host) || {}).name || 'the host';
+  const ranked = [...S.players].sort((a, b) => b.score - a.score);
+  $('roomtag').textContent = 'Room ' + S.code;
+
+  if (S.phase === 'lobby') {
+    show('lobby');
+    $('bigcode').textContent = S.code;
+    $('link').textContent = location.origin + '/?room=' + S.code;
+    $('count').textContent = `Players (${S.players.length}/${S.max})`;
+    $('lobbylist').replaceChildren(...S.players.map((p, i) => playerRow(p, i, { host: true })));
+    for (const [id, val] of [['s-rounds', S.settings.rounds], ['s-seconds', S.settings.seconds], ['s-mode', S.settings.mode]]) {
+      const sel = $(id);
+      sel.disabled = !isHost;
+      if (document.activeElement !== sel) sel.value = String(val);
+    }
+    $('start').hidden = !isHost;
+    $('waitmsg').textContent = isHost
+      ? (S.players.length < 2 ? 'You can start alone to try it, or wait for friends to join.' : 'Everyone in? Hit start.')
+      : `Waiting for ${hostName} to start the game.`;
+    return;
+  }
+
+  if (S.phase === 'final') {
+    show('final');
+    const top = ranked[0];
+    const tie = ranked.filter(p => p.score === top.score).length > 1;
+    $('winner').textContent = tie ? 'It\'s a tie!' : `${top.name} wins!`;
+    $('finallist').replaceChildren(...ranked.map((p, i) => playerRow(p, i, { rank: true, score: true })));
+    $('again').hidden = !isHost;
+    $('finalwait').textContent = isHost ? '' : `Waiting for ${hostName} to start another game.`;
+    return;
+  }
+
+  // question or reveal
+  show('game');
+  const asking = S.phase === 'question';
+  if (S.round !== shownRound) {
+    shownRound = S.round;
+    $('guess').value = '';
+    $('fb').textContent = ''; $('fb').className = '';
+    if (asking) setTimeout(() => $('guess').focus(), 0);
+  }
+  $('roundlbl').textContent = `Round ${S.round} of ${S.total}`;
+  $('modelbl').textContent = MODE_LABEL[S.q.mode] || '';
+  renderClue();
+  $('hints').replaceChildren(...S.hints.map(h => el('li', '', '💡 ' + h)));
+
+  $('play').hidden = !asking || me.solved;
+  $('solved').hidden = !asking || !me.solved;
+  if (me.solved) $('solved').textContent = `Correct! +${me.points} points. Waiting for the others…`;
+  const left = S.scoring.maxHints - S.hints.length;
+  $('hintbtn').disabled = left <= 0;
+  $('hintbtn').textContent = left <= 0 ? 'No hints left' : `Hint (−${Math.round(S.scoring.hintCost * 100)}%)`;
+
+  $('answer').hidden = asking;
+  if (!asking && S.answer) {
+    $('a-title').textContent = S.answer.title;
+    $('a-meta').textContent = `${S.answer.year} · ${S.answer.hero} · Directed by ${S.answer.director}`;
+    $('a-you').textContent = me.solved ? `You scored +${me.points} this round` : 'No points for you this round';
+    $('a-you').style.color = me.solved ? 'var(--good)' : 'var(--dim)';
+  }
+  $('board').replaceChildren(...ranked.map((p, i) => playerRow(p, i, { rank: true, score: true, round: true })));
+  tick();
+}
+
+function tick() {
+  if (!S || !S.q) return;
+  const now = Date.now() + offset;
+  if (S.phase === 'question') {
+    const rem = Math.max(0, S.q.endsAt - now);
+    const frac = Math.min(1, rem / S.q.duration);
+    const sc = S.scoring;
+    const worth = Math.round((sc.min + (sc.max - sc.min) * frac) * (1 - sc.hintCost * S.hints.length));
+    $('barfill').style.width = (frac * 100) + '%';
+    $('barfill').className = frac < 0.25 ? 'low' : '';
+    $('secs').textContent = Math.ceil(rem / 1000) + 's left';
+    $('worth').innerHTML = '';
+    $('worth').append('Worth ', el('b', '', String(worth)), ' pts now');
+  } else if (S.phase === 'reveal') {
+    $('barfill').style.width = '0%';
+    $('secs').textContent = 'Time!';
+    $('worth').textContent = '';
+    const s = Math.max(0, Math.ceil((S.nextAt - now) / 1000));
+    $('a-next').textContent = S.round >= S.total ? `Final scores in ${s}s` : `Next round in ${s}s`;
+  }
+}
+setInterval(tick, 100);
+
+// ---------- events ----------
+$('create').onclick = () => enter('create');
+$('joinform').onsubmit = e => { e.preventDefault(); enter('join'); };
+$('name').onkeydown = e => { if (e.key === 'Enter') enter($('code').value.trim() ? 'join' : 'create'); };
+$('leave').onclick = async () => { try { await api('leave'); } catch {} history.replaceState(null, '', '/'); goHome(); };
+
+$('copy').onclick = async () => {
+  const link = location.origin + '/?room=' + S.code;
+  try { await navigator.clipboard.writeText(link); $('copy').textContent = 'Link copied!'; }
+  catch { $('copy').textContent = 'Copy it from the right →'; }
+  setTimeout(() => { $('copy').textContent = 'Copy invite link'; }, 1800);
+};
+
+for (const id of ['s-rounds', 's-seconds', 's-mode']) {
+  $(id).onchange = () => api('settings', { settings: {
+    rounds: Number($('s-rounds').value), seconds: Number($('s-seconds').value), mode: $('s-mode').value,
+  } }).catch(e => { $('lobbyerr').textContent = e.message; });
+}
+$('start').onclick = () => { $('lobbyerr').textContent = ''; api('start').catch(e => { $('lobbyerr').textContent = e.message; }); };
+$('again').onclick = () => api('again').catch(() => {});
+$('hintbtn').onclick = () => api('hint').catch(() => {});
+
+$('guessform').onsubmit = async e => {
+  e.preventDefault();
+  const input = $('guess'), fb = $('fb');
+  const guess = input.value.trim();
+  if (!guess) return;
+  try {
+    const r = await api('guess', { guess });
+    if (r.result === 'yes') return; // the state update shows the success banner
+    fb.className = r.result === 'close' ? 'close' : 'bad';
+    fb.textContent = r.result === 'close' ? 'So close! Check the spelling.'
+      : r.result === 'late' ? 'Time is up for this round.'
+      : r.result === 'slow' ? 'Easy! One guess at a time.'
+      : `“${guess}” is not it. Try again.`;
+    input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
+    input.select();
+  } catch (err) { fb.className = 'bad'; fb.textContent = err.message; }
+};
+
+// ---------- boot ----------
+$('name').value = localStorage.getItem('tw-name') || '';
+const invited = new URLSearchParams(location.search).get('room');
+if (invited) $('code').value = invited.toUpperCase().slice(0, 4);
+if (sess) connect(); else render();
+</script>
+</body>
+</html>
